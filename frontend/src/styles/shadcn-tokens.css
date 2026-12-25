@@ -1,0 +1,239 @@
+/*
+ * Design System centralisé d'EventDesk — Esthétique SaaS Stripe (clair) × Linear (sombre).
+ *
+ * Identité visuelle :
+ *  - Police principale : Plus Jakarta Sans (+ Inter en repli, JetBrains Mono pour les références)
+ *  - Accent principal : Indigo / Violet (#4f46e5 en clair, #6366f1 / #818cf8 en sombre)
+ *  - Fonds légèrement teintés (pas de blanc ni de noir plats)
+ *  - Ombres douces multicouches remplaçant les bordures grises marquées
+ *  - Chiffres tabulaires (tabular-nums) sur les KPI, SLA, tableaux et compteurs
+ */
+
+:root {
+  --radius: 0.75rem;
+
+  /* Surfaces teintées Stripe-like (fond doux ardoise-indigo, cartes lumineuses surélevées) */
+  --background: #f6f7fb;
+  --foreground: #0f172a;
+
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+
+  /* Accent principal Indigo / Violet cohérent */
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+
+  /* Secondaire et surfaces neutres teintées */
+  --secondary: #eef1f8;
+  --secondary-foreground: #1e293b;
+
+  --muted: #eef0f7;
+  --muted-foreground: #64748b;
+
+  --accent: #eef2ff;
+  --accent-foreground: #4338ca;
+
+  /* États critiques / destructifs */
+  --destructive: #e11d48;
+  --destructive-foreground: #ffffff;
+
+  /* Bordures ultra-fines, champs et focus */
+  --border: rgba(15, 23, 42, 0.08);
+  --input: rgba(15, 23, 42, 0.14);
+  --ring: #6366f1;
+
+  /* Ombres douces multicouches (remplacent les bordures grises lourdes) */
+  --shadow-card:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 12px -2px rgba(15, 23, 42, 0.05),
+    0 0 0 1px rgba(15, 23, 42, 0.045);
+  --shadow-card-hover:
+    0 2px 4px rgba(15, 23, 42, 0.05),
+    0 12px 24px -6px rgba(79, 70, 229, 0.11),
+    0 0 0 1px rgba(79, 70, 229, 0.16);
+  --shadow-popover:
+    0 4px 12px rgba(15, 23, 42, 0.06),
+    0 16px 32px -8px rgba(15, 23, 42, 0.12),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+  --shadow-primary:
+    0 1px 2px rgba(79, 70, 229, 0.25),
+    0 6px 16px -4px rgba(79, 70, 229, 0.35);
+
+  /* Palette harmonieuse des graphiques Recharts (mode clair) */
+  --chart-1: #4f46e5;
+  --chart-2: #10b981;
+  --chart-3: #0ea5e9;
+  --chart-4: #f59e0b;
+  --chart-5: #f43f5e;
+
+  /* Tokens dédiés à la Sidebar (rail latéral teinté et raffiné) */
+  --sidebar: #f1f3f9;
+  --sidebar-foreground: #1e293b;
+  --sidebar-primary: #4f46e5;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(79, 70, 229, 0.09);
+  --sidebar-accent-foreground: #4338ca;
+  --sidebar-border: rgba(15, 23, 42, 0.07);
+  --sidebar-ring: #6366f1;
+}
+
+.dark {
+  /* Surfaces sombres Linear-like (ardoise-nuit profonde, jamais de noir plat) */
+  --background: #0b0d14;
+  --foreground: #f1f5f9;
+
+  --card: #121622;
+  --card-foreground: #f1f5f9;
+
+  --popover: #161b2a;
+  --popover-foreground: #f1f5f9;
+
+  /* Accent principal Indigo électrique lisible sur fond sombre */
+  --primary: #6366f1;
+  --primary-foreground: #ffffff;
+
+  /* Secondaire et surfaces sombres nuancées */
+  --secondary: #191f30;
+  --secondary-foreground: #e2e8f0;
+
+  --muted: #171c2b;
+  --muted-foreground: #94a3b8;
+
+  --accent: rgba(99, 102, 241, 0.16);
+  --accent-foreground: #a5b4fc;
+
+  /* États critiques / destructifs */
+  --destructive: #f43f5e;
+  --destructive-foreground: #ffffff;
+
+  /* Bordures fines lumineuses et focus */
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.13);
+  --ring: #818cf8;
+
+  /* Ombres multicouches profondes avec léger relief supérieur */
+  --shadow-card:
+    0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+    0 2px 6px rgba(0, 0, 0, 0.35),
+    0 10px 24px -8px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-card-hover:
+    0 1px 0 0 rgba(165, 180, 252, 0.12) inset,
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    0 16px 32px -10px rgba(99, 102, 241, 0.22),
+    0 0 0 1px rgba(129, 140, 248, 0.28);
+  --shadow-popover:
+    0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+    0 8px 20px rgba(0, 0, 0, 0.5),
+    0 20px 44px -10px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.09);
+  --shadow-primary:
+    0 1px 0 0 rgba(255, 255, 255, 0.2) inset,
+    0 6px 20px -4px rgba(99, 102, 241, 0.5);
+
+  /* Palette lumineuse et harmonieuse des graphiques Recharts (mode sombre) */
+  --chart-1: #818cf8;
+  --chart-2: #34d399;
+  --chart-3: #38bdf8;
+  --chart-4: #fbbf24;
+  --chart-5: #fb7185;
+
+  /* Tokens dédiés à la Sidebar sombre */
+  --sidebar: #0e111b;
+  --sidebar-foreground: #cbd5e1;
+  --sidebar-primary: #818cf8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(129, 140, 248, 0.13);
+  --sidebar-accent-foreground: #c7d2fe;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-ring: #818cf8;
+}
+
+/* ---------- Utilitaires de surfaces surélevées (ombres multicouches) ---------- */
+@layer components {
+  .surface-carte {
+    background-color: var(--card);
+    box-shadow: var(--shadow-card);
+  }
+
+  .surface-carte-interactive {
+    background-color: var(--card);
+    box-shadow: var(--shadow-card);
+    transition:
+      transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.22s ease,
+      background-color 0.2s ease,
+      border-color 0.2s ease;
+  }
+
+  .surface-carte-interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+/* ---------- Priorité d'empilement des poppers Radix UI ---------- */
+/* Le wrapper positionné par Radix crée un stacking context via transform: translate(...).
+   Un z-index explicite garantit que Select, DropdownMenu, Popover et Tooltip restent
+   toujours au-dessus des modales Dialog / AlertDialog / Sheet (z-[1150..1160]). */
+[data-radix-popper-content-wrapper] {
+  z-index: 1250 !important;
+}
+
+/* ---------- Animations discrètes pour les composants Radix UI ---------- */
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ui-zoom-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ui-slide-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes ui-slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.ui-overlay[data-state='open'] {
+  animation: ui-fade-in 0.16s ease-out both;
+}
+
+.ui-content[data-state='open'] {
+  animation: ui-zoom-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ui-sheet-left[data-state='open'] {
+  animation: ui-slide-in-left 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ui-sheet-right[data-state='open'] {
+  animation: ui-slide-in-right 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-overlay,
+  .ui-content,
+  .ui-sheet-left,
+  .ui-sheet-right {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Désactive brièvement les transitions CSS le temps d'un basculement clair ↔ sombre
+   pour que surfaces et textes changent de façon atomique sans flash intermédiaire. */
+.sans-transition-theme,
+.sans-transition-theme *,
+.sans-transition-theme *::before,
+.sans-transition-theme *::after {
+  transition: none !important;
+}

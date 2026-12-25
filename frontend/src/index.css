@@ -1,0 +1,257 @@
+/*
+ * Point d'entrée CSS principal d'EventDesk (Tailwind CSS v4 + Design System SaaS).
+ *
+ * Toutes les couleurs, ombres multicouches et variantes clair / sombre sont
+ * centralisées dans src/styles/shadcn-tokens.css et exposées via @theme inline.
+ */
+@import 'tailwindcss';
+@import './styles/shadcn-tokens.css';
+@import './styles/animations.css';
+
+/* Active le préfixe Tailwind "dark:" lorsque la classe .dark est posée sur <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Expose les polices, rayons et variables CSS comme utilitaires Tailwind. */
+@theme inline {
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+    outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    color-scheme: light;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  /* Police arabe moderne appliquée uniquement en langue arabe / RTL sans altérer Plus Jakarta Sans en FR/EN. */
+  html:lang(ar),
+  html[dir='rtl'] {
+    font-family: 'IBM Plex Sans Arabic', var(--font-sans);
+    font-feature-settings: normal;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  /* Assure l'alignement tabulaire par défaut sur les données chiffrées et horaires. */
+  time,
+  code,
+  table td,
+  table th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Bloc visible uniquement lors de l'impression / export PDF natif. */
+.print-only {
+  display: none;
+}
+
+/* Mise en page haute lisibilité pour l'impression / export PDF des rapports EventDesk
+   (force un contraste clair net même lorsque l'application est en mode sombre). */
+@media print {
+  @page {
+    size: auto;
+    margin: 14mm 12mm;
+  }
+
+  /* Réinitialise toutes les variables CSS en mode clair haute netteté pour l'impression. */
+  :root,
+  html,
+  html.dark {
+    color-scheme: light !important;
+    --background: #ffffff !important;
+    --foreground: #0f172a !important;
+    --card: #ffffff !important;
+    --card-foreground: #0f172a !important;
+    --popover: #ffffff !important;
+    --popover-foreground: #0f172a !important;
+    --primary: #4338ca !important;
+    --primary-foreground: #ffffff !important;
+    --secondary: #f1f5f9 !important;
+    --secondary-foreground: #0f172a !important;
+    --muted: #f8fafc !important;
+    --muted-foreground: #475569 !important;
+    --accent: #eef2ff !important;
+    --accent-foreground: #3730a3 !important;
+    --border: #cbd5e1 !important;
+    --input: #cbd5e1 !important;
+    --shadow-card: none !important;
+    --shadow-card-hover: none !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11px !important;
+    line-height: 1.45 !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  /* Masque tous les éléments d'interface inutiles sur papier / PDF. */
+  .no-print,
+  [data-slot='sidebar'],
+  aside,
+  header,
+  nav,
+  [role='progressbar'],
+  [data-sonner-toaster],
+  [data-radix-popper-content-wrapper] {
+    display: none !important;
+  }
+
+  /* Supprime la marge réservée à la sidebar fixe pour utiliser 100 % de la largeur de page. */
+  [data-slot='sidebar-inset'],
+  main {
+    margin: 0 !important;
+    margin-inline-start: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  table.print-only {
+    display: table !important;
+  }
+
+  /* Évite qu'une carte KPI, un graphique ou une ligne de tableau ne soit coupé entre deux pages. */
+  .print-avoid-break,
+  .surface-carte,
+  .surface-carte-interactive,
+  [data-slot='card'],
+  [data-kpi],
+  .recharts-wrapper,
+  article,
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: #0f172a !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .surface-carte,
+  .surface-carte-interactive,
+  [data-slot='card'] {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    font-size: 10px !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  thead th {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    text-align: start !important;
+    border-bottom: 2px solid #94a3b8 !important;
+    padding: 6px 8px !important;
+  }
+
+  tbody td {
+    border-bottom: 1px solid #e2e8f0 !important;
+    color: #0f172a !important;
+    padding: 6px 8px !important;
+    vertical-align: top !important;
+  }
+
+  tbody tr:nth-child(even) {
+    background: #f8fafc !important;
+  }
+
+  a {
+    color: #0f172a !important;
+    text-decoration: none !important;
+  }
+}
