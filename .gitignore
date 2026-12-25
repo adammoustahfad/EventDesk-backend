@@ -1,0 +1,37 @@
+
+###> symfony/framework-bundle ###
+/.env.local
+/.env.local.php
+/.env.*.local
+/config/secrets/prod/prod.decrypt.private.php
+/public/bundles/
+/var/
+/vendor/
+###< symfony/framework-bundle ###
+
+###> lexik/jwt-authentication-bundle ###
+/config/jwt/*.pem
+###< lexik/jwt-authentication-bundle ###
+
+###> eventdesk : jetons de démo / tests (ne JAMAIS versionner) ###
+/.login.json
+/.org.json
+/.client.json
+/.admin.json
+###< eventdesk : jetons de démo / tests (ne JAMAIS versionner) ###
+
+###> symfony/phpunit-bridge ###
+.phpunit.result.cache
+###< symfony/phpunit-bridge ###
+
+###> jetbrains ###
+/.idea/
+###< jetbrains ###
+
+###> vscode ###
+/.vscode/
+###< vscode ###
+
+###> node_modules ###
+/node_modules/
+###< node_modules ###

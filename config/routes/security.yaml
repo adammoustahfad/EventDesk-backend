@@ -1,0 +1,9 @@
+# Route sans contrôleur : le POST est réellement traité par le pare-feu
+# "login" (json_login), qui renvoie le jeton JWT. La route doit exister
+# pour que le router ne retourne pas une 404 avant que la sécurité n'agisse.
+login_check:
+    path: /api/login_check
+
+_security_logout:
+    resource: security.route_loader.logout
+    type: service

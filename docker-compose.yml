@@ -1,0 +1,53 @@
+# EventDesk - Base de données et outillage pour le développement backend.
+#
+# Ce fichier ne monte QUE l'infrastructure (MySQL + phpMyAdmin).
+# L'application Symfony (PHP) tourne en local sous XAMPP, pas en conteneur.
+#
+# Utilisation :
+#   docker compose up -d          # démarre MySQL (3307) et phpMyAdmin (8081)
+#   docker compose down           # arrête les conteneurs (les données persistent grâce au volume)
+#   docker compose logs -f db     # suit les logs de la base
+#
+# Connexion : host 127.0.0.1:3307, user root / password root, base eventdesk.
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: eventdesk_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: eventdesk
+    ports:
+      - "3307:3306"   # port hôte 3307 -> port interne MySQL 3306 (évite le conflit avec le 3306 local)
+    volumes:
+      - eventdesk_db_data:/var/lib/mysql   # volume persistant : les survivent au `docker compose down`
+    healthcheck:
+      # Attend que MySQL réponde à une simple requête avant d'être considéré "healthy".
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - eventdesk
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: eventdesk_phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+    ports:
+      - "8081:80"     # interface web sur http://localhost:8081
+    networks:
+      - eventdesk
+
+volumes:
+  eventdesk_db_data:   # volume nommé : les données MySQL persistent entre les sessions
+
+networks:
+  eventdesk:
