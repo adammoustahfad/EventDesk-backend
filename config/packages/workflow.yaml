@@ -1,0 +1,30 @@
+framework:
+    workflows:
+        ticket:
+            type: state_machine
+            marking_store:
+                type: method
+                property: status
+            supports:
+                - App\Entity\Ticket
+            initial_marking: nouveau
+            places: [nouveau, ouvert, affecte, en_cours, resolu, cloture]
+            transitions:
+                qualifier:
+                    from: nouveau
+                    to: ouvert
+                affecter:
+                    from: ouvert
+                    to: affecte
+                prendre_en_charge:
+                    from: affecte
+                    to: en_cours
+                resoudre:
+                    from: en_cours
+                    to: resolu
+                cloturer:
+                    from: resolu
+                    to: cloture
+                rouvrir:
+                    from: cloture
+                    to: ouvert
