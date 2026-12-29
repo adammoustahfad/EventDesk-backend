@@ -1,0 +1,90 @@
+security:
+    # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
+    # 'auto' = argon2id sur les plateformes récentes (bcrypt sinon). Les
+    # mots de passe sont TOUJOURS hashés, jamais stockés en clair.
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    # Chargement des utilisateurs depuis la base de données (entité User),
+    # par leur e-mail (qui est unique).
+    providers:
+        app_user_provider:
+            entity:
+                class: App\Entity\User
+                property: email
+
+    # Hiérarchie des rôles : chaque rôle hérite du suivant dans la chaîne.
+    #   ROLE_ADMIN       -> hérite de ROLE_ORGANISATEUR
+    #   ROLE_ORGANISATEUR-> hérite de ROLE_TECHNICIEN
+    #   ROLE_TECHNICIEN  -> hérite de ROLE_CLIENT
+    # Par transitivité : ADMIN a tout, ORGANISATEUR a aussi TECHNICIEN+CLIENT,
+    # etc. Un TECHNICIEN n'hérite PAS de ROLE_ORGANISATEUR, donc il n'a pas
+    # les droits de gestion des événements (règle métier).
+    role_hierarchy:
+        ROLE_ADMIN: [ROLE_ORGANISATEUR]
+        ROLE_ORGANISATEUR: [ROLE_TECHNICIEN]
+        ROLE_TECHNICIEN: [ROLE_CLIENT]
+
+    firewalls:
+        dev:
+            # Ensure dev tools and static assets are always allowed
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+
+        # Endpoint de connexion : accepte du JSON { "email": ..., "password": ... }
+        # et renvoie un jeton JWT en réponse. Stateless = aucune session.
+        # Les identifiants sont vérifiés dans la base par le fournisseur
+        # "app_user_provider", puis le UserChecker bloque les comptes inactifs.
+        login:
+            pattern: ^/api/login_check$
+            stateless: true
+            # Bloque la connexion des comptes inactifs (isActive = false) :
+            # sans ce checker, le compte inactif pourrait s'authentifier et
+            # obtenir un JWT valide malgré sa désactivation.
+            user_checker: App\Security\UserChecker
+            json_login:
+                username_path: email
+                password_path: password
+                check_path: /api/login_check
+                # Réponses uniformes en JSON (code 200 avec le token, 401 sinon).
+                success_handler: lexik_jwt_authentication.handler.authentication_success
+                failure_handler: lexik_jwt_authentication.handler.authentication_failure
+
+        # Toute l'API : authentification par le jeton JWT envoyé dans l'en-tête
+        # "Authorization: Bearer <token>". Stateless = aucune session.
+        api:
+            pattern: ^/api
+            stateless: true
+            jwt: ~
+
+        # Le reste (outils dev, pages éventuelles).
+        main:
+            lazy: true
+            provider: app_user_provider
+            # Bloque la connexion des comptes inactifs (isActive = false).
+            user_checker: App\Security\UserChecker
+
+    # Règles d'accès par chemin (appliquées DANS les firewalls ci-dessus).
+    # Seule la PREMIÈRE règle qui correspond s'applique.
+    # (Phase 6 : règles fines par rôle + Voters.)
+    access_control:
+        # Endpoints publics, accessibles sans jeton.
+        - { path: ^/api/login_check, roles: PUBLIC_ACCESS }
+        # Documentation API (Swagger UI) et sa spécification OpenAPI,
+        # accessibles sans jeton pour que la doc reste consultable.
+        - { path: ^/api/docs, roles: PUBLIC_ACCESS }
+        - { path: ^/api/doc, roles: PUBLIC_ACCESS }
+        # Le reste de l'API exige un utilisateur authentifié (jeton valide).
+        # ROLE_CLIENT est le rôle de base, accessible à TOUS nos utilisateurs authentifiés.
+        - { path: ^/api, roles: ROLE_CLIENT }
+
+when@test:
+    security:
+        password_hashers:
+            # Password hashers are resource-intensive by design to ensure security.
+            # In tests, it's safe to reduce their cost to improve performance.
+            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+                algorithm: auto
+                cost: 4 # Lowest possible value for bcrypt
+                time_cost: 3 # Lowest possible value for argon
+                memory_cost: 10 # Lowest possible value for argon

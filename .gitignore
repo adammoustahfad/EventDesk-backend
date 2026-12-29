@@ -1,52 +1,58 @@
-# =============================================================================
-# EventDesk — Règles d'exclusion Git globales (Frontend React + futur Backend Symfony)
-# =============================================================================
+###> symfony/framework-bundle ###
+/.env.local
+/.env.local.php
+/.env.*.local
+/config/secrets/prod/prod.decrypt.private.php
+/public/bundles/
+/var/
+/vendor/
+###< symfony/framework-bundle ###
 
-# --- Dépendances & Builds Frontend ---
+###> lexik/jwt-authentication-bundle ###
+/config/jwt/*.pem
+###< lexik/jwt-authentication-bundle ###
+
+###> eventdesk : jetons de démo / tests (ne JAMAIS versionner) ###
+/.login.json
+/.org.json
+/.client.json
+/.admin.json
+###< eventdesk : jetons de démo / tests (ne JAMAIS versionner) ###
+
+###> symfony/phpunit-bridge ###
+.phpunit.result.cache
+###< symfony/phpunit-bridge ###
+
+###> jetbrains ###
+/.idea/
+###< jetbrains ###
+
+###> vscode ###
+/.vscode/
+###< vscode ###
+
+###> node_modules ###
+/node_modules/
+###< node_modules ###
+
+###> eventdesk-frontend (React / Vite / Playwright) ###
 frontend/node_modules/
 frontend/dist/
 frontend/dist-ssr/
 frontend/*.local
 frontend/coverage/
-
-# --- Rapports et artefacts de tests ---
 frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
 frontend/playwright/.cache/
-
-# --- Variables d'environnement et secrets (ne JAMAIS versionner) ---
-.env
-.env.local
-.env.*.local
 frontend/.env
 frontend/.env.*
 !frontend/.env.example
-backend/.env.local
-backend/.env.*.local
-!backend/.env
-!backend/.env.example
-
-# --- Futur Backend Symfony 7 / PHP / Composer ---
-backend/vendor/
-backend/var/
-backend/public/bundles/
-backend/config/jwt/*.pem
-backend/phpunit.xml
-backend/.phpunit.result.cache
-backend/composer.phar
-
-# --- Journaux ---
 logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
-
-# --- Éditeurs et Système ---
-.vscode/*
-!.vscode/extensions.json
-.idea/
 .DS_Store
 Thumbs.db
 *.suo
@@ -54,3 +60,4 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+###< eventdesk-frontend (React / Vite / Playwright) ###
