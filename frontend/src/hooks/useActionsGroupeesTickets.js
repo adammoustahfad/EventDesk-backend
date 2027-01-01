@@ -94,6 +94,7 @@ export function useActionsGroupeesTickets({
             statutCible,
             utilisateur,
             motif,
+            ticket.statut,
           )
           misAJourParId.set(resultat.id, resultat)
           reussis += 1

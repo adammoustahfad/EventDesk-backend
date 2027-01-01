@@ -1,5 +1,5 @@
 import api, { extraireMessageErreurApi } from './api'
-import { attendreSimulation, extraireCollectionApi } from './apiHelpers'
+import { attendreSimulation, extraireCollectionApi, extraireIdDepuisIri } from './apiHelpers'
 import {
   creerUtilisateurDemo,
   listerUtilisateursDemo,
@@ -15,12 +15,12 @@ import { creerErreurAccesRefuse, peutGererUtilisateurs } from '../utils/permissi
  * RÈGLE MÉTIER EVENTDESK (§3.1) :
  * L'inscription est réalisée uniquement par l'Administrateur (pas d'auto-inscription publique).
  *
- * ENDPOINTS SYMFONY ATTENDUS (à confirmer avec l'équipe backend) :
- * - GET   /utilisateurs        : liste des utilisateurs (ROLE_ADMIN)
- * - POST  /utilisateurs        : création administrative d'un compte (ROLE_ADMIN)
- * - PATCH /utilisateurs/{id}   : modification d'un utilisateur ou de son rôle (ROLE_ADMIN)
- * - PATCH /me                  : mise à jour du profil personnel (ajout hors cahier des charges initial)
- * - POST  /me/mot-de-passe     : changement du mot de passe personnel (endpoint hypothétique)
+ * ENDPOINTS SYMFONY RÉELS (App\Entity\User) :
+ * - GET   /users               : liste des utilisateurs (ROLE_ADMIN)
+ * - POST  /users               : création administrative { name, email, role, plainPassword } (ROLE_ADMIN)
+ * - PATCH /users/{id}          : modification partielle { name, email, role, active } (ROLE_ADMIN)
+ * - PATCH /me                  : NON IMPLÉMENTÉ côté backend (GET /me uniquement)
+ * - POST  /me/mot-de-passe     : NON IMPLÉMENTÉ côté backend
  */
 
 function normaliserUtilisateurAdmin(brut) {
@@ -29,11 +29,11 @@ function normaliserUtilisateurAdmin(brut) {
     brut.role ?? roles.find((r) => Object.values(ROLES).includes(r)) ?? ROLES.CLIENT
 
   return {
-    id: brut.id,
+    id: brut.id ?? extraireIdDepuisIri(brut['@id']),
     nom: brut.nom ?? brut.name ?? '',
     email: brut.email ?? '',
     role: rolePrincipal,
-    actif: brut.actif ?? brut.isActive ?? true,
+    actif: brut.actif ?? brut.active ?? brut.isActive ?? true,
     telephone: brut.telephone ?? '',
     departement: brut.departement ?? '',
     dateCreation: brut.dateCreation ?? brut.createdAt ?? '',
@@ -53,8 +53,21 @@ async function recupererUtilisateurs(utilisateur = null) {
   }
 
   try {
-    const reponse = await api.get('/utilisateurs')
-    return extraireCollectionApi(reponse.data).map(normaliserUtilisateurAdmin)
+    // API Platform pagine /users par tranches (20 par défaut) : on agrège les pages suivantes.
+    const reponse = await api.get('/users')
+    const accumules = [...extraireCollectionApi(reponse.data)]
+    let pageSuivante = reponse.data?.view?.next ?? reponse.data?.['hydra:view']?.['hydra:next']
+    let garde = 0
+
+    while (pageSuivante && garde < 10) {
+      garde += 1
+      const chemin = pageSuivante.replace(/^\/api/, '')
+      const suivante = await api.get(chemin)
+      accumules.push(...extraireCollectionApi(suivante.data))
+      pageSuivante = suivante.data?.view?.next ?? suivante.data?.['hydra:view']?.['hydra:next']
+    }
+
+    return accumules.map(normaliserUtilisateurAdmin)
   } catch (erreur) {
     throw new Error(erreur.messageUtilisateur || extraireMessageErreurApi(erreur))
   }
@@ -71,13 +84,12 @@ async function creerUtilisateur(donnees, utilisateur = null) {
   }
 
   try {
-    const reponse = await api.post('/utilisateurs', {
-      nom: donnees.nom.trim(),
+    // App\Entity\User + App\State\UserPasswordHasher attendent name, email, role, plainPassword.
+    const reponse = await api.post('/users', {
+      name: donnees.nom.trim(),
       email: donnees.email.trim(),
       role: donnees.role,
-      mot_de_passe: donnees.motDePasse,
-      telephone: donnees.telephone?.trim() || undefined,
-      departement: donnees.departement?.trim() || undefined,
+      plainPassword: donnees.motDePasse,
     })
     return normaliserUtilisateurAdmin(reponse.data)
   } catch (erreur) {
@@ -98,14 +110,14 @@ async function modifierUtilisateur(id, donnees, utilisateur = null) {
   }
 
   try {
-    const reponse = await api.patch(`/utilisateurs/${id}`, {
-      nom: donnees.nom?.trim(),
-      email: donnees.email?.trim(),
-      role: donnees.role,
-      actif: donnees.actif,
-      telephone: donnees.telephone?.trim(),
-      departement: donnees.departement?.trim(),
-    })
+    const corps = {}
+    if (donnees.nom !== undefined) corps.name = donnees.nom.trim()
+    if (donnees.email !== undefined) corps.email = donnees.email.trim()
+    if (donnees.role !== undefined) corps.role = donnees.role
+    if (donnees.actif !== undefined) corps.active = Boolean(donnees.actif)
+    if (donnees.motDePasse) corps.plainPassword = donnees.motDePasse
+
+    const reponse = await api.patch(`/users/${id}`, corps)
     return normaliserUtilisateurAdmin(reponse.data)
   } catch (erreur) {
     throw new Error(erreur.messageUtilisateur || extraireMessageErreurApi(erreur))
@@ -135,7 +147,7 @@ async function mettreAJourMonProfil(utilisateurId, donnees) {
 
   try {
     const reponse = await api.patch('/me', {
-      nom: donnees.nom.trim(),
+      name: donnees.nom.trim(),
       telephone: donnees.telephone?.trim() || undefined,
       departement: donnees.departement?.trim() || undefined,
     })
@@ -146,7 +158,7 @@ async function mettreAJourMonProfil(utilisateurId, donnees) {
 }
 
 /**
- * Change le mot de passe de l'utilisateur connecté (endpoint Symfony hypothétique).
+ * Change le mot de passe de l'utilisateur connecté (endpoint Symfony non encore implémenté).
  */
 async function changerMonMotDePasse(motDePasseActuel, nouveauMotDePasse) {
   if (MODE_DEMONSTRATION) {

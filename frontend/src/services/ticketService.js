@@ -1,5 +1,10 @@
 import api, { extraireMessageErreurApi } from './api'
-import { attendreSimulation, extraireCollectionApi } from './apiHelpers'
+import {
+  attendreSimulation,
+  extraireCollectionApi,
+  extraireIdDepuisIri,
+  extraireNomDepuisRelation,
+} from './apiHelpers'
 import {
   TECHNICIENS_DEMO,
   affecterTicketDemo,
@@ -14,7 +19,7 @@ import {
   trouverTicketDemo,
 } from './mock/ticketsDemo'
 import { MODE_DEMONSTRATION } from '../utils/configuration'
-import { ROLES } from '../utils/constantes'
+import { ROLES, STATUTS_TICKET } from '../utils/constantes'
 import {
   creerErreurAccesRefuse,
   estEntreeHistoriqueInterne,
@@ -30,75 +35,124 @@ import {
  *
  * RÈGLE D'ARCHITECTURE :
  * - Mode démonstration (VITE_USE_MOCK_API=true) : manipule des données fictives en mémoire.
- * - Mode API (VITE_USE_MOCK_API=false) : appelle les endpoints REST Symfony / API Platform.
+ * - Mode API (VITE_USE_MOCK_API=false) : appelle les endpoints REST Symfony 7.4 / API Platform 5.1.
  *   Les deux modes ne sont jamais mélangés silencieusement.
  *
- * RÈGLE DE CLOISONNEMENT RBAC (défense en profondeur côté frontend, doublée par les
- * Security Voters Symfony côté serveur) :
- * - Client : uniquement ses propres tickets actifs, zéro visibilité/création de notes internes.
- * - Technicien : uniquement ses tickets affectés actifs ; transitions AFFECTE → EN_COURS → RESOLU.
- * - Organisateur / Admin : tous les tickets ; affectation/archivage ; réouverture CLOTURE → OUVERT (Organisateur).
- *
- * ENDPOINTS SYMFONY ATTENDUS (à confirmer avec l'équipe backend) :
- * - GET   /tickets                       : liste des tickets (filtrée par rôle côté Symfony)
- * - GET   /tickets/{id}                  : détail d'un ticket (403 si non autorisé)
- * - POST  /tickets                       : création (Client, Organisateur, Admin)
- * - PATCH /tickets/{id}                  : modification d'un ticket non clôturé
- * - PATCH /tickets/{id}/affecter         : affectation à un technicien (Organisateur / Admin)
- * - PATCH /tickets/{id}/statut           : transition validée par Symfony Workflow
- * - PATCH /tickets/{id}/archiver         : archivage (pas de suppression définitive)
- * - GET   /tickets/{id}/commentaires     : commentaires (Symfony masque is_internal au Client)
- * - POST  /tickets/{id}/commentaires     : ajout d'un commentaire public ou note interne
- * - GET   /tickets/{id}/historique       : journal des modifications (notes internes masquées au Client)
- * - GET   /utilisateurs?role=ROLE_TECHNICIEN : liste minimale des techniciens (Organisateur / Admin)
+ * ENDPOINTS SYMFONY RÉELS (App\Entity\Ticket, Comment, TicketHistory) :
+ * - GET   /tickets                       : liste filtrée par TicketAccessExtension
+ * - GET   /tickets/{id}                  : détail d'un ticket
+ * - POST  /tickets                       : création { title, description, priority, event (IRI) }
+ * - PATCH /tickets/{id}                  : modification (application/merge-patch+json)
+ * - POST  /tickets/{id}/assign           : affectation { technician: id } (ticket en statut "ouvert")
+ * - POST  /tickets/{id}/transition       : transition { transition: "qualifier" | "prendre_en_charge" | "resoudre" | "cloturer" | "rouvrir" }
+ * - POST  /tickets/{id}/archive          : archivage logique
+ * - GET   /tickets/{id}/comments         : commentaires (notes internes filtrées pour le Client)
+ * - POST  /tickets/{id}/comments         : ajout { content, internal }
+ * - GET   /tickets/{id}/history          : historique (réservé à l'équipe côté backend)
+ * - GET   /users?role=ROLE_TECHNICIEN    : liste des techniciens
  */
 
+function normaliserCodeMajuscule(valeur, repli) {
+  if (!valeur || typeof valeur !== 'string') return repli
+  return valeur.trim().toUpperCase()
+}
+
+// Convertit une transition cible frontend (statuts MAJUSCULES) en nom de transition Symfony Workflow.
+function resoudreNomTransitionSymfony(nouveauStatut, statutActuel = null) {
+  if (nouveauStatut === STATUTS_TICKET.OUVERT) {
+    return statutActuel === STATUTS_TICKET.CLOTURE ? 'rouvrir' : 'qualifier'
+  }
+  if (nouveauStatut === STATUTS_TICKET.EN_COURS) return 'prendre_en_charge'
+  if (nouveauStatut === STATUTS_TICKET.RESOLU) return 'resoudre'
+  if (nouveauStatut === STATUTS_TICKET.CLOTURE) return 'cloturer'
+  return nouveauStatut.toLowerCase()
+}
+
 function normaliserTicket(brut) {
+  const id = brut.id ?? extraireIdDepuisIri(brut['@id'])
+  const evenementId = extraireIdDepuisIri(
+    brut.evenementId ?? brut.event_id ?? brut.evenement ?? brut.event,
+  )
+  const demandeurId = extraireIdDepuisIri(
+    brut.demandeurId ?? brut.demandeur_id ?? brut.demandeur ?? brut.requester,
+  )
+  const technicienId = extraireIdDepuisIri(
+    brut.technicienId ?? brut.technicien_id ?? brut.technicien ?? brut.technician,
+  )
+
+  const evenementTitre =
+    brut.evenementTitre ??
+    extraireNomDepuisRelation(brut.evenement ?? brut.event, '') ??
+    ''
+  const demandeurNom =
+    brut.demandeurNom ??
+    extraireNomDepuisRelation(brut.demandeur ?? brut.requester, '') ??
+    ''
+  const technicienNom =
+    brut.technicienNom ??
+    extraireNomDepuisRelation(brut.technicien ?? brut.technician, '') ??
+    ''
+
   return {
-    id: brut.id,
-    reference: brut.reference ?? `TCK-${brut.id}`,
-    titre: brut.titre ?? '',
+    id,
+    reference: brut.reference ?? `TCK-${id}`,
+    titre: brut.titre ?? brut.title ?? '',
     description: brut.description ?? '',
-    priorite: brut.priorite ?? 'MOYENNE',
-    statut: brut.statut ?? 'NOUVEAU',
+    priorite: normaliserCodeMajuscule(brut.priorite ?? brut.priority, 'MOYENNE'),
+    statut: normaliserCodeMajuscule(brut.statut ?? brut.status, 'NOUVEAU'),
     dateCreation: brut.dateCreation ?? brut.date_creation ?? brut.createdAt ?? '',
-    echeance: brut.echeance ?? '',
-    dateResolution: brut.dateResolution ?? brut.date_resolution ?? null,
-    evenementId: brut.evenementId ?? brut.event_id ?? brut.evenement?.id ?? null,
-    evenementTitre: brut.evenementTitre ?? brut.evenement?.titre ?? 'Événement',
-    demandeurId: brut.demandeurId ?? brut.demandeur_id ?? brut.demandeur?.id ?? null,
-    demandeurNom: brut.demandeurNom ?? brut.demandeur?.nom ?? 'Demandeur',
-    technicienId: brut.technicienId ?? brut.technicien_id ?? brut.technicien?.id ?? null,
-    technicienNom: brut.technicienNom ?? brut.technicien?.nom ?? null,
-    archive: Boolean(brut.archive ?? brut.is_archived),
+    echeance: brut.echeance ?? brut.dueAt ?? '',
+    dateResolution: brut.dateResolution ?? brut.date_resolution ?? brut.resolvedAt ?? null,
+    evenementId,
+    evenementTitre: evenementTitre || (evenementId ? `Événement #${evenementId}` : 'Événement'),
+    demandeurId,
+    demandeurNom: demandeurNom || (demandeurId ? `Utilisateur #${demandeurId}` : 'Demandeur'),
+    technicienId,
+    technicienNom: technicienNom || (technicienId ? `Technicien #${technicienId}` : null),
+    archive: Boolean(brut.archive ?? brut.archived ?? brut.is_archived),
   }
 }
 
 function normaliserCommentaire(brut) {
+  const auteurId = extraireIdDepuisIri(brut.auteurId ?? brut.auteur_id ?? brut.auteur ?? brut.author)
+  const auteurNom =
+    brut.auteurNom ?? extraireNomDepuisRelation(brut.auteur ?? brut.author, '') ?? ''
+
   return {
-    id: brut.id,
-    ticketId: brut.ticketId ?? brut.ticket_id ?? null,
-    auteurId: brut.auteurId ?? brut.auteur_id ?? brut.auteur?.id ?? null,
-    auteurNom: brut.auteurNom ?? brut.auteur?.nom ?? 'Utilisateur',
-    auteurRole: brut.auteurRole ?? brut.auteur?.role ?? ROLES.CLIENT,
-    contenu: brut.contenu ?? '',
-    estInterne: Boolean(brut.estInterne ?? brut.is_internal),
+    id: brut.id ?? extraireIdDepuisIri(brut['@id']),
+    ticketId: extraireIdDepuisIri(brut.ticketId ?? brut.ticket_id ?? brut.ticket),
+    auteurId,
+    auteurNom: auteurNom || (auteurId ? `Utilisateur #${auteurId}` : 'Utilisateur'),
+    auteurRole: brut.auteurRole ?? brut.auteur?.role ?? brut.author?.role ?? null,
+    contenu: brut.contenu ?? brut.content ?? '',
+    estInterne: Boolean(brut.estInterne ?? brut.internal ?? brut.is_internal),
     date: brut.date ?? brut.createdAt ?? '',
   }
 }
 
 function normaliserEntreeHistorique(brut) {
+  const auteurId = extraireIdDepuisIri(brut.auteurId ?? brut.auteur ?? brut.author)
+  const auteurNom =
+    brut.auteurNom ?? extraireNomDepuisRelation(brut.auteur ?? brut.author, '') ?? ''
+  const actionBrute = brut.action ?? ''
+  const actionLibelle =
+    actionBrute === 'creation'
+      ? 'Création du ticket'
+      : actionBrute === 'modification'
+        ? 'Modification du ticket'
+        : actionBrute
+
   return {
-    id: brut.id,
-    ticketId: brut.ticketId ?? brut.ticket_id ?? null,
-    action: brut.action ?? '',
+    id: brut.id ?? extraireIdDepuisIri(brut['@id']),
+    ticketId: extraireIdDepuisIri(brut.ticketId ?? brut.ticket_id ?? brut.ticket),
+    action: actionLibelle,
     details: brut.details ?? '',
     ancienneValeur: brut.ancienneValeur ?? brut.ancienne_valeur ?? null,
     nouvelleValeur: brut.nouvelleValeur ?? brut.nouvelle_valeur ?? null,
-    auteurNom: brut.auteurNom ?? brut.auteur?.nom ?? 'Système',
-    auteurRole: brut.auteurRole ?? brut.auteur?.role ?? null,
+    auteurNom: auteurNom || (auteurId ? `Utilisateur #${auteurId}` : 'Système'),
+    auteurRole: brut.auteurRole ?? brut.auteur?.role ?? brut.author?.role ?? null,
     estInterne: estEntreeHistoriqueInterne(brut),
-    date: brut.date ?? '',
+    date: brut.date ?? brut.createdAt ?? '',
   }
 }
 
@@ -134,8 +188,6 @@ async function recupererTicketParId(id, utilisateur = null) {
     if (!ticket) {
       throw new Error('Ce ticket est introuvable.')
     }
-    // Cloisonnement strict sur accès direct par URL (/tickets/:id) :
-    // un Client ne voit que ses tickets, un Technicien uniquement ceux qui lui sont affectés.
     if (utilisateur && !peutConsulterTicket(utilisateur, ticket)) {
       throw creerErreurAccesRefuse("Vous n'avez pas l'autorisation de consulter ce ticket.")
     }
@@ -167,10 +219,10 @@ async function creerTicket(donnees, utilisateur) {
 
   try {
     const reponse = await api.post('/tickets', {
-      titre: donnees.titre.trim(),
+      title: donnees.titre.trim(),
       description: donnees.description.trim(),
-      priorite: donnees.priorite,
-      event_id: Number(donnees.evenementId),
+      priority: String(donnees.priorite ?? 'MOYENNE').toLowerCase(),
+      event: `/api/events/${Number(donnees.evenementId)}`,
     })
     return normaliserTicket(reponse.data)
   } catch (erreur) {
@@ -196,11 +248,11 @@ async function modifierTicket(id, donnees, utilisateur) {
   }
 
   try {
+    // Groupe ticket:update côté Symfony : title, description, priority (minuscule).
     const reponse = await api.patch(`/tickets/${id}`, {
-      titre: donnees.titre.trim(),
+      title: donnees.titre.trim(),
       description: donnees.description.trim(),
-      priorite: donnees.priorite,
-      event_id: Number(donnees.evenementId),
+      priority: String(donnees.priorite ?? 'MOYENNE').toLowerCase(),
     })
     return normaliserTicket(reponse.data)
   } catch (erreur) {
@@ -225,8 +277,9 @@ async function affecterTicket(id, technicienId, utilisateur) {
   }
 
   try {
-    const reponse = await api.patch(`/tickets/${id}/affecter`, {
-      technicien_id: Number(technicienId),
+    // Endpoint réel App\State\TicketAssignProcessor : POST /api/tickets/{id}/assign { technician: int }
+    const reponse = await api.post(`/tickets/${id}/assign`, {
+      technician: Number(technicienId),
     })
     return normaliserTicket(reponse.data)
   } catch (erreur) {
@@ -237,15 +290,23 @@ async function affecterTicket(id, technicienId, utilisateur) {
 /**
  * Demande une transition de statut au backend (Symfony Workflow).
  */
-async function changerStatutTicket(id, nouveauStatut, utilisateur, motif = '') {
+async function changerStatutTicket(
+  id,
+  nouveauStatut,
+  utilisateur,
+  motif = '',
+  statutActuel = null,
+) {
   if (MODE_DEMONSTRATION) {
     await attendreSimulation(320)
     return changerStatutTicketDemo(id, nouveauStatut, utilisateur, motif)
   }
 
   try {
-    const reponse = await api.patch(`/tickets/${id}/statut`, {
-      statut: nouveauStatut,
+    const transition = resoudreNomTransitionSymfony(nouveauStatut, statutActuel)
+    // Endpoint réel App\State\TicketTransitionProcessor : POST /api/tickets/{id}/transition
+    const reponse = await api.post(`/tickets/${id}/transition`, {
+      transition,
       motif: motif.trim() || undefined,
     })
     return normaliserTicket(reponse.data)
@@ -271,7 +332,8 @@ async function archiverTicket(id, utilisateur) {
   }
 
   try {
-    const reponse = await api.patch(`/tickets/${id}/archiver`)
+    // Endpoint réel App\State\TicketArchiveProcessor : POST /api/tickets/{id}/archive
+    const reponse = await api.post(`/tickets/${id}/archive`, {})
     return normaliserTicket(reponse.data)
   } catch (erreur) {
     throw construireErreurApi(erreur)
@@ -285,7 +347,7 @@ async function recupererCommentaires(ticketId, utilisateur) {
   }
 
   try {
-    const reponse = await api.get(`/tickets/${ticketId}/commentaires`)
+    const reponse = await api.get(`/tickets/${ticketId}/comments`)
     const commentaires = extraireCollectionApi(reponse.data).map(normaliserCommentaire)
     // Défense en profondeur : aucune note interne ne doit jamais être exposée au Client.
     if (utilisateur && !peutVoirNotesInternes(utilisateur)) {
@@ -306,9 +368,10 @@ async function ajouterCommentaire(ticketId, contenu, estInterne, utilisateur) {
   }
 
   try {
-    const reponse = await api.post(`/tickets/${ticketId}/commentaires`, {
-      contenu: contenu.trim(),
-      is_internal: estInterneAutorise,
+    // Endpoint réel App\Entity\Comment : POST /api/tickets/{id}/comments { content, internal }
+    const reponse = await api.post(`/tickets/${ticketId}/comments`, {
+      content: contenu.trim(),
+      internal: estInterneAutorise,
     })
     return normaliserCommentaire(reponse.data)
   } catch (erreur) {
@@ -323,7 +386,7 @@ async function recupererHistorique(ticketId, utilisateur) {
   }
 
   try {
-    const reponse = await api.get(`/tickets/${ticketId}/historique`)
+    const reponse = await api.get(`/tickets/${ticketId}/history`)
     const entrees = extraireCollectionApi(reponse.data).map(normaliserEntreeHistorique)
     // Défense en profondeur : masque toute trace de note interne pour le rôle Client.
     if (utilisateur && !peutVoirNotesInternes(utilisateur)) {
@@ -331,6 +394,13 @@ async function recupererHistorique(ticketId, utilisateur) {
     }
     return entrees
   } catch (erreur) {
+    // Côté Symfony, TicketHistoryProvider réserve GET /tickets/{id}/history à l'équipe (404 pour Client).
+    if (
+      utilisateur?.role === ROLES.CLIENT &&
+      (erreur?.response?.status === 404 || erreur?.response?.status === 403)
+    ) {
+      return []
+    }
     throw construireErreurApi(erreur)
   }
 }
@@ -347,9 +417,20 @@ async function recupererTechniciens(utilisateur = null) {
   }
 
   try {
-    const reponse = await api.get('/utilisateurs', { params: { role: ROLES.TECHNICIEN } })
+    const reponse = await api.get('/users', { params: { role: ROLES.TECHNICIEN } })
     return extraireCollectionApi(reponse.data)
+      .filter((u) => (u.active ?? u.actif ?? true) !== false)
+      .map((u) => ({
+        id: u.id ?? extraireIdDepuisIri(u['@id']),
+        nom: u.nom ?? u.name ?? u.email ?? 'Technicien',
+        specialite: u.specialite ?? u.departement ?? u.email ?? '',
+      }))
   } catch (erreur) {
+    // Côté Symfony, GET /api/users exige actuellement ROLE_ADMIN (403 pour Organisateur) :
+    // on renvoie [] sans bloquer le chargement des tickets.
+    if (erreur?.response?.status === 403) {
+      return []
+    }
     throw construireErreurApi(erreur)
   }
 }

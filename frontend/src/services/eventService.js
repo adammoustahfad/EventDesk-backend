@@ -1,5 +1,10 @@
 import api, { extraireMessageErreurApi } from './api'
-import { attendreSimulation, extraireCollectionApi } from './apiHelpers'
+import {
+  attendreSimulation,
+  extraireCollectionApi,
+  extraireIdDepuisIri,
+  extraireNomDepuisRelation,
+} from './apiHelpers'
 import {
   archiverEvenementDemo,
   creerEvenementDemo,
@@ -21,36 +26,42 @@ import {
  *
  * RÈGLE D'ARCHITECTURE :
  * - Mode démonstration (VITE_USE_MOCK_API=true) : manipule des données fictives en mémoire.
- * - Mode API (VITE_USE_MOCK_API=false) : communique avec Symfony / API Platform.
+ * - Mode API (VITE_USE_MOCK_API=false) : communique avec Symfony 7.4 / API Platform 5.1.
  *   Les deux modes ne sont jamais mélangés silencieusement.
  *
- * RÈGLE MÉTIER EVENTDESK :
- * - Aucune suppression physique (DELETE) : les événements sont archivés afin de
- *   préserver l'historique complet des tickets et interventions associées.
- * - Le Technicien n'a aucun accès au module Événements.
- * - Le Client consulte uniquement les événements actifs en lecture seule.
- * - Seuls l'Organisateur et l'Administrateur peuvent créer, modifier ou archiver.
- *
- * ENDPOINTS SYMFONY ATTENDUS (à confirmer avec l'équipe backend) :
- * - GET   /evenements              : liste des événements (hors ROLE_TECHNICIEN)
- * - GET   /evenements/{id}         : détail d'un événement (hors ROLE_TECHNICIEN)
- * - POST  /evenements              : création d'un événement (Organisateur / Admin)
- * - PATCH /evenements/{id}         : modification d'un événement (Organisateur / Admin)
- * - PATCH /evenements/{id}/archiver : archivage d'un événement (pas de DELETE)
+ * ENDPOINTS SYMFONY RÉELS (App\Entity\Event) :
+ * - GET   /events                  : liste des événements (paginée)
+ * - GET   /events/{id}             : détail d'un événement
+ * - POST  /events                  : création (ROLE_ORGANISATEUR / ROLE_ADMIN)
+ * - PATCH /events/{id}             : modification partielle (application/merge-patch+json)
+ * - POST  /events/{id}/archive     : archivage logique (pas de DELETE)
  */
 
-// Normalise un événement retourné par Symfony (snake_case ou camelCase) pour le frontend.
+// Normalise un événement retourné par API Platform (champs anglais Event.php ou français).
 function normaliserEvenement(brut) {
+  const dateDebut = brut.dateDebut ?? brut.date_debut ?? brut.date ?? ''
+  const dateFin = brut.dateFin ?? brut.date_fin ?? brut.date ?? dateDebut
+  const organisateurId = extraireIdDepuisIri(
+    brut.organisateurId ?? brut.organisateur_id ?? brut.organisateur ?? brut.organizer,
+  )
+  const organisateurNom =
+    brut.organisateurNom ??
+    extraireNomDepuisRelation(brut.organisateur ?? brut.organizer, '') ??
+    ''
+
   return {
-    id: brut.id,
-    titre: brut.titre ?? '',
+    id: brut.id ?? extraireIdDepuisIri(brut['@id']),
+    titre: brut.titre ?? brut.name ?? '',
     description: brut.description ?? '',
-    dateDebut: brut.dateDebut ?? brut.date_debut ?? '',
-    dateFin: brut.dateFin ?? brut.date_fin ?? '',
-    lieu: brut.lieu ?? '',
-    organisateurId: brut.organisateurId ?? brut.organisateur_id ?? brut.organisateur?.id ?? null,
-    organisateurNom: brut.organisateurNom ?? brut.organisateur?.nom ?? 'Organisateur',
-    archive: Boolean(brut.archive ?? brut.is_archived),
+    dateDebut,
+    dateFin,
+    lieu: brut.lieu ?? brut.location ?? '',
+    capacite: brut.capacite ?? brut.capacity ?? 0,
+    prix: brut.prix ?? brut.price ?? 0,
+    organisateurId,
+    organisateurNom:
+      organisateurNom || (organisateurId ? `Organisateur #${organisateurId}` : 'Organisateur'),
+    archive: Boolean(brut.archive ?? brut.archived ?? brut.is_archived),
     nombreTickets: brut.nombreTickets ?? brut.tickets?.length ?? 0,
     ticketsOuverts: brut.ticketsOuverts ?? 0,
     ticketsAssocies: brut.ticketsAssocies ?? brut.tickets ?? [],
@@ -80,7 +91,7 @@ async function recupererEvenements(utilisateur = null) {
   }
 
   try {
-    const reponse = await api.get('/evenements')
+    const reponse = await api.get('/events')
     const evenements = extraireCollectionApi(reponse.data).map(normaliserEvenement)
     if (utilisateur?.role === ROLES.CLIENT) {
       return evenements.filter((evt) => !evt.archive)
@@ -109,7 +120,7 @@ async function recupererEvenementParId(id, utilisateur = null) {
   }
 
   try {
-    const reponse = await api.get(`/evenements/${id}`)
+    const reponse = await api.get(`/events/${id}`)
     const evenement = normaliserEvenement(reponse.data)
     if (utilisateur && !peutConsulterEvenement(utilisateur, evenement)) {
       throw creerErreurAccesRefuse("Cet événement archivé n'est pas accessible pour votre rôle.")
@@ -134,14 +145,24 @@ async function creerEvenement(donnees, utilisateur) {
   }
 
   try {
-    const reponse = await api.post('/evenements', {
-      titre: donnees.titre.trim(),
+    const corps = {
+      name: donnees.titre.trim(),
       description: donnees.description.trim(),
-      date_debut: new Date(donnees.dateDebut).toISOString(),
-      date_fin: new Date(donnees.dateFin).toISOString(),
-      lieu: donnees.lieu.trim(),
-    })
-    return normaliserEvenement(reponse.data)
+      location: donnees.lieu.trim(),
+      date: new Date(donnees.dateDebut).toISOString(),
+      capacity: Number(donnees.capacite ?? 0),
+      price: Number(donnees.prix ?? 0),
+    }
+    // App\Entity\Event exige l'IRI de l'organisateur (organizer nullable: false).
+    if (utilisateur?.id) {
+      corps.organizer = `/api/users/${utilisateur.id}`
+    }
+
+    const reponse = await api.post('/events', corps)
+    const cree = normaliserEvenement(reponse.data)
+    return utilisateur?.nom && cree.organisateurId === utilisateur.id
+      ? { ...cree, organisateurNom: utilisateur.nom }
+      : cree
   } catch (erreur) {
     throw construireErreurApi(erreur)
   }
@@ -164,12 +185,11 @@ async function modifierEvenement(id, donnees, utilisateur = null) {
   }
 
   try {
-    const reponse = await api.patch(`/evenements/${id}`, {
-      titre: donnees.titre.trim(),
+    const reponse = await api.patch(`/events/${id}`, {
+      name: donnees.titre.trim(),
       description: donnees.description.trim(),
-      date_debut: new Date(donnees.dateDebut).toISOString(),
-      date_fin: new Date(donnees.dateFin).toISOString(),
-      lieu: donnees.lieu.trim(),
+      location: donnees.lieu.trim(),
+      date: new Date(donnees.dateDebut).toISOString(),
     })
     return normaliserEvenement(reponse.data)
   } catch (erreur) {
@@ -194,7 +214,8 @@ async function archiverEvenement(id, utilisateur = null) {
   }
 
   try {
-    const reponse = await api.patch(`/evenements/${id}/archiver`)
+    // Endpoint dédié App\Entity\Event : POST /api/events/{id}/archive
+    const reponse = await api.post(`/events/${id}/archive`, {})
     return normaliserEvenement(reponse.data)
   } catch (erreur) {
     throw construireErreurApi(erreur)

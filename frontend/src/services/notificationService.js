@@ -55,6 +55,10 @@ async function recupererNotifications(utilisateur) {
     const reponse = await api.get('/notifications')
     return extraireCollectionApi(reponse.data).map(normaliserNotification)
   } catch (erreur) {
+    // Tant que le module Notification n'est pas exposé côté Symfony (404), on retourne une liste vide.
+    if (erreur?.response?.status === 404) {
+      return []
+    }
     throw new Error(erreur.messageUtilisateur || extraireMessageErreurApi(erreur))
   }
 }

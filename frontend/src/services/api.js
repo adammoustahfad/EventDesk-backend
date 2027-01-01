@@ -81,8 +81,13 @@ export function extraireMessageErreurApi(erreur) {
 
   const { status, data } = erreur.response
 
-  // API Platform renvoie souvent "hydra:description" ou "detail" ; LexikJWT renvoie "message".
-  const messageServeur = data?.['hydra:description'] || data?.detail || data?.message
+  // API Platform renvoie souvent "hydra:description", "description", "detail" ou "violations[0].message" ; LexikJWT renvoie "message".
+  const messageServeur =
+    data?.['hydra:description'] ||
+    data?.detail ||
+    data?.description ||
+    data?.violations?.[0]?.message ||
+    data?.message
 
   if (status === 401) {
     return messageServeur || 'Authentification requise ou session expirée.'
@@ -123,6 +128,15 @@ api.interceptors.request.use(
 
         config.headers.Authorization = `Bearer ${jeton}`
       }
+    }
+
+    // API Platform 5 impose "application/merge-patch+json" pour PATCH et
+    // "application/ld+json" pour POST/PUT (hors /login_check qui attend application/json).
+    const methode = (config.method || '').toLowerCase()
+    if (methode === 'patch') {
+      config.headers['Content-Type'] = 'application/merge-patch+json'
+    } else if ((methode === 'post' || methode === 'put') && !estRouteAuthPublique(config.url)) {
+      config.headers['Content-Type'] = 'application/ld+json'
     }
 
     if (!config._suiviChargement) {

@@ -138,8 +138,25 @@ function PageTickets() {
           peutAffecter ? ticketService.recupererTechniciens(utilisateur) : Promise.resolve([]),
         ])
         if (composantActif) {
-          // Défense en profondeur : conserve uniquement les tickets autorisés pour le rôle courant.
-          setListeTickets(ticketsCharges.filter((item) => peutConsulterTicket(utilisateur, item)))
+          const titresEvenements = new Map(
+            evenementsCharges.map((evt) => [Number(evt.id), evt.titre]),
+          )
+          const nomsTechniciens = new Map(
+            techniciensCharges.map((tech) => [Number(tech.id), tech.nom]),
+          )
+          // Défense en profondeur : conserve uniquement les tickets autorisés pour le rôle courant
+          // et enrichit les libellés lorsque API Platform renvoie des IRI simples (/api/events/{id}).
+          setListeTickets(
+            ticketsCharges
+              .filter((item) => peutConsulterTicket(utilisateur, item))
+              .map((item) => ({
+                ...item,
+                evenementTitre: titresEvenements.get(Number(item.evenementId)) ?? item.evenementTitre,
+                technicienNom:
+                  (item.technicienId ? nomsTechniciens.get(Number(item.technicienId)) : null) ??
+                  item.technicienNom,
+              })),
+          )
           setEvenements(evenementsCharges)
           setTechniciens(techniciensCharges)
           setTicketApercu(null)

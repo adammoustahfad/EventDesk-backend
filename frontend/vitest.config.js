@@ -18,6 +18,11 @@ export default defineConfig({
     include: ['tests/vitest/**/*.test.{js,jsx}'],
     setupFiles: ['./tests/vitest/setup.js'],
     testTimeout: 15000,
+    maxWorkers: 2,
+    // Force le mode démonstration pour les tests unitaires, indépendamment de frontend/.env.
+    env: {
+      VITE_USE_MOCK_API: 'true',
+    },
     restoreMocks: true,
     clearMocks: true,
   },

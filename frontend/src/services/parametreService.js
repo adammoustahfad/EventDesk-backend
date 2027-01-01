@@ -44,6 +44,13 @@ async function recupererParametres() {
     const reponse = await api.get('/parametres/sla-workflow')
     return reponse.data
   } catch (erreur) {
+    // Tant que GET /parametres/sla-workflow n'est pas exposé côté Symfony, affiche les valeurs SLA du cahier des charges.
+    if (erreur?.response?.status === 404) {
+      return {
+        ...PARAMETRES_SLA_DEFAUT,
+        delaisHeures: { ...PARAMETRES_SLA_DEFAUT.delaisHeures },
+      }
+    }
     throw new Error(erreur.messageUtilisateur || extraireMessageErreurApi(erreur))
   }
 }

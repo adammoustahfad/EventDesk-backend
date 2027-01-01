@@ -22,6 +22,34 @@ export function extraireCollectionApi(donnees) {
 }
 
 /**
+ * Extrait un identifiant numérique depuis :
+ *  - un entier ou chaîne numérique (ex. 5, "5") ;
+ *  - un objet entité (ex. { id: 5 }) ;
+ *  - une IRI API Platform (ex. "/api/users/5", "/api/events/12").
+ */
+export function extraireIdDepuisIri(valeur) {
+  if (valeur === null || valeur === undefined || valeur === '') return null
+  if (typeof valeur === 'number') return Number.isFinite(valeur) ? valeur : null
+  if (typeof valeur === 'object') return extraireIdDepuisIri(valeur.id ?? valeur['@id'])
+  if (typeof valeur === 'string') {
+    const correspondance = valeur.match(/(\d+)\s*$/)
+    return correspondance ? Number(correspondance[1]) : null
+  }
+  return null
+}
+
+/**
+ * Extrait le nom lisible d'une relation API Platform (objet imbriqué ou IRI simple).
+ */
+export function extraireNomDepuisRelation(valeur, repli = '') {
+  if (!valeur) return repli
+  if (typeof valeur === 'object') {
+    return valeur.nom ?? valeur.name ?? valeur.titre ?? valeur.title ?? repli
+  }
+  return repli
+}
+
+/**
  * Petit délai utilisé uniquement en MODE DÉMONSTRATION pour rendre visibles
  * la barre de progression globale et les squelettes de chargement.
  */

@@ -103,7 +103,18 @@ function PageDetailTicket() {
           peutAffecter ? ticketService.recupererTechniciens(utilisateur) : Promise.resolve([]),
         ])
         if (composantActif) {
-          setTicket(detail)
+          const evenementAssocie = evenements.find(
+            (evt) => Number(evt.id) === Number(detail.evenementId),
+          )
+          const techAssocie = listeTechs.find(
+            (tech) => Number(tech.id) === Number(detail.technicienId),
+          )
+          const detailEnrichi = {
+            ...detail,
+            evenementTitre: evenementAssocie?.titre ?? detail.evenementTitre,
+            technicienNom: techAssocie?.nom ?? detail.technicienNom,
+          }
+          setTicket(detailEnrichi)
           setCommentaires(listeCommentaires)
           setHistorique(journalHistorique)
           setEvenementsActifs(evenements.filter((evt) => !evt.archive))
@@ -145,6 +156,7 @@ function PageDetailTicket() {
         nouveauStatut,
         utilisateur,
         motif,
+        ticket.statut,
       )
       setTicket(misAJour)
       await rafraichirHistorique()
